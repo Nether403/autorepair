@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Diagnostics Console — 2D Prototype</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div id="app">
+    <header class="top-bar">
+      <h1>Diagnostics Console Prototype</h1>
+      <p class="hint">WASD / arrows move · E interact / pickup · trigger bugs below to demo the console</p>
+    </header>
+
+    <div class="layout">
+      <div class="play-column">
+        <canvas id="game" width="640" height="480" aria-label="Top-down game view"></canvas>
+
+        <div class="controls">
+          <button type="button" id="btn-spawn-oob">Spawn enemy (buggy OOB)</button>
+          <button type="button" id="btn-break-door">Break door path</button>
+          <button type="button" id="btn-attempt-repair">attempt repair</button>
+        </div>
+
+        <div class="inventory-panel">
+          <strong>Inventory</strong>
+          <ul id="inventory-list"></ul>
+        </div>
+      </div>
+
+      <aside id="diagnostics-console" class="console" aria-live="polite">
+        <h2>Diagnostics Console</h2>
+
+        <section class="metrics">
+          <h3>Live metrics</h3>
+          <dl>
+            <div><dt>Entities</dt><dd id="metric-entities">—</dd></div>
+            <div><dt>FPS</dt><dd id="metric-fps">—</dd></div>
+            <div><dt>Memory</dt><dd id="metric-memory">—</dd></div>
+            <div><dt>Loop timing</dt><dd id="metric-loop">—</dd></div>
+          </dl>
+        </section>
+
+        <section class="flags">
+          <h3>Invalid state</h3>
+          <div id="active-flag" class="flag-clear">No active flags</div>
+        </section>
+
+        <section class="actions">
+          <h3>Last 20 actions</h3>
+          <ol id="action-log" reversed></ol>
+        </section>
+
+        <section class="report">
+          <h3>Latest bug report</h3>
+          <pre id="bug-report">No reports yet.</pre>
+        </section>
+
+        <section class="console-msgs">
+          <h3>Console</h3>
+          <ul id="console-messages"></ul>
+        </section>
+      </aside>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
