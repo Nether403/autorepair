@@ -1,0 +1,18 @@
+{
+  "name": "diagnostics-lab",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Teaching kit: detect → report → recover lab with three injectable failures",
+  "type": "module",
+  "scripts": {
+    "demo": "python3 -m http.server 8080",
+    "test": "npm run test:integration && npm run test:smoke",
+    "test:smoke": "node scripts/smoke-test.mjs",
+    "test:integration": "node scripts/integration-test.mjs",
+    "test:e2e": "npx playwright test",
+    "test:all": "npm test && npm run test:e2e"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.51.0"
+  }
+}

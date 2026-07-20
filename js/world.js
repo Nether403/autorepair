@@ -1,10 +1,13 @@
 /**
- * Top-down world: map, player, enemies, doors, ground items.
+ * Top-down lab world: map, player, enemies, doors, ground items.
+ * Visual polish is diagnostic-serving (distinct silhouettes, door tween, chase).
  */
 
 const TILE = 32;
 const MAP_COLS = 20;
 const MAP_ROWS = 15;
+const DOOR_TWEEN_MS = 280;
+const CHASE_SPEED = 55;
 
 export function createWorld(canvas) {
   const ctx = canvas.getContext("2d");
@@ -50,7 +53,17 @@ export function createWorld(canvas) {
   ];
 
   const doorHome = { x: TILE * 10 + 6, y: TILE * 7 + 6 };
-  /** @type {{ id: string, x: number, y: number, homeX: number, homeY: number, open: boolean, w: number, h: number }[]} */
+  /**
+   * @type {{
+   *   id: string, x: number, y: number, homeX: number, homeY: number,
+   *   open: boolean, w: number, h: number,
+   *   drawX: number, drawY: number,
+   *   tweenFromX: number, tweenFromY: number,
+   *   tweenToX: number, tweenToY: number,
+   *   tweenStart: number, tweenMs: number,
+   *   slideOpen: number,
+   * }[]}
+   */
   const doors = [
     {
       id: "door_main",
@@ -61,6 +74,15 @@ export function createWorld(canvas) {
       open: false,
       w: 20,
       h: 20,
+      drawX: doorHome.x,
+      drawY: doorHome.y,
+      tweenFromX: doorHome.x,
+      tweenFromY: doorHome.y,
+      tweenToX: doorHome.x,
+      tweenToY: doorHome.y,
+      tweenStart: 0,
+      tweenMs: 0,
+      slideOpen: 0,
     },
   ];
 
@@ -102,6 +124,34 @@ export function createWorld(canvas) {
       w: 14,
       h: 14,
     };
+  }
+
+  function startDoorTween(door, toX, toY) {
+    door.tweenFromX = door.drawX;
+    door.tweenFromY = door.drawY;
+    door.tweenToX = toX;
+    door.tweenToY = toY;
+    door.tweenStart = performance.now();
+    door.tweenMs = DOOR_TWEEN_MS;
+  }
+
+  function updateDoorTweens() {
+    const now = performance.now();
+    for (const d of doors) {
+      if (d.tweenMs > 0) {
+        const t = Math.min(1, (now - d.tweenStart) / d.tweenMs);
+        const ease = t * (2 - t);
+        d.drawX = d.tweenFromX + (d.tweenToX - d.tweenFromX) * ease;
+        d.drawY = d.tweenFromY + (d.tweenToY - d.tweenFromY) * ease;
+        if (t >= 1) d.tweenMs = 0;
+      } else {
+        d.drawX = d.x;
+        d.drawY = d.y;
+      }
+      const targetSlide = d.open ? 1 : 0;
+      d.slideOpen += (targetSlide - d.slideOpen) * 0.18;
+      if (Math.abs(d.slideOpen - targetSlide) < 0.01) d.slideOpen = targetSlide;
+    }
   }
 
   function cellBlocked(cx, cy) {
@@ -175,8 +225,6 @@ export function createWorld(canvas) {
       const [cx, cy] = queue.shift();
       const k = key(cx, cy);
       if (goalCells.includes(k)) {
-        // Also require Euclidean interact range from player spawn path end —
-        // treat as reachable if flood-fill hits a goal cell.
         return true;
       }
       const neighbors = [
@@ -188,10 +236,8 @@ export function createWorld(canvas) {
       for (const [nx, ny] of neighbors) {
         const nk = key(nx, ny);
         if (visited.has(nk)) continue;
-        // Allow stepping onto the door's home gap cell even if "closed"
         const isDoorCell = nx === doorCx && ny === doorCy;
         if (cellBlocked(nx, ny) && !isDoorCell) continue;
-        // When door is displaced into a wall, door cell is blocked via walls set
         visited.add(nk);
         queue.push([nx, ny]);
       }
@@ -271,6 +317,15 @@ export function createWorld(canvas) {
     );
   }
 
+  function isEnemyInside(e) {
+    return (
+      e.x >= mapBounds.minX &&
+      e.x <= mapBounds.maxX &&
+      e.y >= mapBounds.minY &&
+      e.y <= mapBounds.maxY
+    );
+  }
+
   function update(dt, diagnostics) {
     let dx = 0;
     let dy = 0;
@@ -300,15 +355,26 @@ export function createWorld(canvas) {
       }
     }
 
+    const px = player.x + player.w / 2;
+    const py = player.y + player.h / 2;
+
     for (const e of enemies) {
+      const inside = isEnemyInside(e);
+
+      // Soft chase when in-bounds — contrast with OOB drift for diagnostics
+      if (inside) {
+        const ex = e.x + e.w / 2;
+        const ey = e.y + e.h / 2;
+        const toPlayerX = px - ex;
+        const toPlayerY = py - ey;
+        const len = Math.hypot(toPlayerX, toPlayerY) || 1;
+        e.vx = (toPlayerX / len) * CHASE_SPEED;
+        e.vy = (toPlayerY / len) * CHASE_SPEED;
+      }
+
       let nx = e.x + e.vx * dt;
       let ny = e.y + e.vy * dt;
       // Only bounce if currently inside bounds (OOB enemies keep drifting — deliberate)
-      const inside =
-        e.x >= mapBounds.minX &&
-        e.x <= mapBounds.maxX &&
-        e.y >= mapBounds.minY &&
-        e.y <= mapBounds.maxY;
       if (inside) {
         if (rectBlocked(nx, e.y, e.w, e.h) || nx < mapBounds.minX || nx > mapBounds.maxX) {
           e.vx *= -1;
@@ -322,6 +388,71 @@ export function createWorld(canvas) {
       e.x = nx;
       e.y = ny;
     }
+
+    updateDoorTweens();
+  }
+
+  function drawPlayerSprite(x, y, w, h) {
+    // Distinct silhouette: body + head + shoulder accent
+    ctx.fillStyle = "#3a9bc7";
+    ctx.fillRect(x + 4, y + 8, w - 8, h - 8);
+    ctx.fillStyle = "#5eb8e8";
+    ctx.fillRect(x + 5, y + 2, w - 10, 8);
+    ctx.fillStyle = "#e8f4fa";
+    ctx.fillRect(x + 7, y + 4, 3, 3);
+    ctx.fillRect(x + w - 10, y + 4, 3, 3);
+    ctx.fillStyle = "#2a6f8f";
+    ctx.fillRect(x + 2, y + 12, 4, 6);
+    ctx.fillRect(x + w - 6, y + 12, 4, 6);
+  }
+
+  function drawEnemySprite(x, y, w, h, oob) {
+    ctx.fillStyle = oob ? "#e85d5d" : "#d45d7a";
+    // Diamond-ish body so chase / OOB reads differently from player box
+    ctx.beginPath();
+    ctx.moveTo(x + w / 2, y);
+    ctx.lineTo(x + w, y + h / 2);
+    ctx.lineTo(x + w / 2, y + h);
+    ctx.lineTo(x, y + h / 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = oob ? "#ffd0d0" : "#2a1018";
+    ctx.fillRect(x + w / 2 - 3, y + h / 2 - 2, 2, 2);
+    ctx.fillRect(x + w / 2 + 1, y + h / 2 - 2, 2, 2);
+    if (oob) {
+      ctx.strokeStyle = "#ffaaaa";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x - 2, y - 2, w + 4, h + 4);
+    }
+  }
+
+  function drawDoorSprite(d) {
+    const slide = d.slideOpen * 10;
+    const x = d.drawX - slide;
+    const y = d.drawY;
+    ctx.fillStyle = d.open ? "#4db6a0" : "#c47b4a";
+    ctx.fillRect(x, y, d.w, d.h);
+    // Frame + handle so restore tween is readable
+    ctx.strokeStyle = "#f0d6b0";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x, y, d.w, d.h);
+    ctx.fillStyle = "#2a2018";
+    ctx.fillRect(x + d.w - 6, y + d.h / 2 - 2, 3, 4);
+    if (d.x !== d.homeX || d.y !== d.homeY) {
+      ctx.strokeStyle = "#e85d5d";
+      ctx.strokeRect(x - 1, y - 1, d.w + 2, d.h + 2);
+    }
+  }
+
+  function drawItemSprite(item) {
+    const cx = item.x + item.w / 2;
+    const cy = item.y + item.h / 2;
+    ctx.fillStyle = "#e0b45a";
+    ctx.beginPath();
+    ctx.arc(cx, cy, item.w / 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#2a2210";
+    ctx.fillRect(cx - 2, cy - 4, 4, 8);
   }
 
   function draw() {
@@ -354,36 +485,19 @@ export function createWorld(canvas) {
       ctx.fillRect(cx * TILE, cy * TILE, TILE, TILE);
     }
 
-    // Door
     for (const d of doors) {
-      ctx.fillStyle = d.open ? "#4db6a0" : "#c47b4a";
-      ctx.fillRect(d.x, d.y, d.w, d.h);
-      ctx.strokeStyle = "#f0d6b0";
-      ctx.strokeRect(d.x, d.y, d.w, d.h);
+      drawDoorSprite(d);
     }
 
-    // Items
     for (const item of items) {
-      ctx.fillStyle = "#e0b45a";
-      ctx.beginPath();
-      ctx.arc(item.x + item.w / 2, item.y + item.h / 2, item.w / 2, 0, Math.PI * 2);
-      ctx.fill();
+      drawItemSprite(item);
     }
 
-    // Enemies
     for (const e of enemies) {
-      const oob =
-        e.x < mapBounds.minX ||
-        e.y < mapBounds.minY ||
-        e.x > mapBounds.maxX ||
-        e.y > mapBounds.maxY;
-      ctx.fillStyle = oob ? "#e85d5d" : "#d45d7a";
-      ctx.fillRect(e.x, e.y, e.w, e.h);
+      drawEnemySprite(e.x, e.y, e.w, e.h, !isEnemyInside(e));
     }
 
-    // Player
-    ctx.fillStyle = "#5eb8e8";
-    ctx.fillRect(player.x, player.y, player.w, player.h);
+    drawPlayerSprite(player.x, player.y, player.w, player.h);
 
     // Legend
     ctx.fillStyle = "rgba(232,238,242,0.7)";
@@ -420,6 +534,7 @@ export function createWorld(canvas) {
     door.x = TILE * 0 + 6;
     door.y = TILE * 0 + 6;
     door.open = false;
+    startDoorTween(door, door.x, door.y);
     diagnostics.logAction("break_door", {
       doorId: door.id,
       x: door.x,
@@ -451,6 +566,7 @@ export function createWorld(canvas) {
       if (d.x !== d.homeX || d.y !== d.homeY || !isDoorReachable(d)) {
         d.x = d.homeX;
         d.y = d.homeY;
+        startDoorTween(d, d.homeX, d.homeY);
         fixed += 1;
       }
     }

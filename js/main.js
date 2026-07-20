@@ -1,6 +1,7 @@
 import { createInventory } from "./inventory.js";
 import { createWorld } from "./world.js";
 import { createDiagnostics } from "./diagnostics.js";
+import { createDemoMode } from "./demo-mode.js";
 
 function $(id) {
   const el = document.getElementById(id);
@@ -14,6 +15,14 @@ function createUI() {
   const flagEl = $("active-flag");
   const messagesEl = $("console-messages");
   const inventoryListEl = $("inventory-list");
+  const captionEl = $("demo-caption");
+  const demoBtn = $("btn-demo");
+  const stopDemoBtn = $("btn-stop-demo");
+  const bugButtons = [
+    $("btn-spawn-oob"),
+    $("btn-break-door"),
+    $("btn-attempt-repair"),
+  ];
 
   return {
     renderActionLog(actions) {
@@ -79,22 +88,62 @@ function createUI() {
       $("metric-memory").textContent = memory;
       $("metric-loop").textContent = loop;
     },
+
+    setCaption(text) {
+      captionEl.textContent = text || "";
+      captionEl.classList.toggle("visible", !!text);
+    },
+
+    setDemoRunning(running) {
+      demoBtn.disabled = running;
+      stopDemoBtn.disabled = !running;
+      for (const btn of bugButtons) {
+        btn.disabled = running;
+      }
+    },
   };
 }
 
-function boot() {
+async function loadGolden() {
+  try {
+    const res = await fetch("./fixtures/golden-clean-state.json");
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+async function boot() {
   const canvas = /** @type {HTMLCanvasElement} */ ($("game"));
   const ui = createUI();
   const inventory = createInventory();
   const world = createWorld(canvas);
   const diagnostics = createDiagnostics({ world, inventory, ui });
+  const golden = await loadGolden();
+
+  const demo = createDemoMode({
+    world,
+    inventory,
+    diagnostics,
+    ui,
+    golden,
+  });
 
   world.bindInput();
   ui.renderInventory(inventory.list());
-  ui.pushMessage("Diagnostics console online. Trigger a bug or play normally.", "ok");
+  ui.pushMessage(
+    "Diagnostics Lab online. Run demo, or trigger a bug manually.",
+    "ok"
+  );
 
   window.addEventListener("keydown", (e) => {
+    if (e.code === "Escape" && demo.isRunning()) {
+      demo.stop();
+      return;
+    }
     if (e.code !== "KeyE") return;
+    if (demo.isRunning()) return;
     const result = world.tryInteract(diagnostics);
     if (result.type === "pickup") {
       inventory.add(result.item);
@@ -107,6 +156,13 @@ function boot() {
     } else if (result.type === "toggle_door") {
       ui.pushMessage(`Door ${result.door.open ? "opened" : "closed"}.`, "info");
     }
+  });
+
+  $("btn-demo").addEventListener("click", () => {
+    demo.run();
+  });
+  $("btn-stop-demo").addEventListener("click", () => {
+    demo.stop();
   });
 
   $("btn-spawn-oob").addEventListener("click", () => {
@@ -122,6 +178,25 @@ function boot() {
   $("btn-attempt-repair").addEventListener("click", () => {
     diagnostics.attemptRepair();
   });
+
+  $("btn-export-report").addEventListener("click", () => {
+    diagnostics.downloadReport();
+  });
+
+  $("btn-assert-clean").addEventListener("click", () => {
+    diagnostics.assertClean();
+  });
+
+  $("btn-compare-golden").addEventListener("click", () => {
+    if (!golden) {
+      ui.pushMessage("Golden fixture not loaded", "error");
+      return;
+    }
+    diagnostics.compareToGolden(golden);
+  });
+
+  // Expose for Playwright / teaching inspection
+  window.__diagnosticsLab = { world, inventory, diagnostics, demo, golden };
 
   let last = performance.now();
 

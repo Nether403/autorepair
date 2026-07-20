@@ -1,42 +1,73 @@
-# Diagnostics Console — 2D Game Prototype
+# Diagnostics Lab — Teaching Kit
 
-Minimal top-down HTML5 Canvas prototype that embeds a diagnostics console for detecting, reporting, and recovering from three deliberate non-crashing bugs.
+A short, self-guided lab that teaches **detect → report → recover** with three injectable, non-crashing failures inside a minimal top-down Canvas world.
 
-## Run
+This is a **teaching kit**, not a game QA platform or engine plugin.
 
-Serve the folder over HTTP (ES modules require a server):
+## Lab goals
+
+1. See invalid states flagged in real time
+2. Read a reproducible bug report (snapshot, steps, timestamp)
+3. Repair with **attempt repair** (or watch auto-recovery)
+4. Assert the world is clean and matches a golden fixture
+5. Optionally run the sequenced **demo** with on-screen captions
+
+## Run the lab
 
 ```bash
-python3 -m http.server 8080
+npm run demo
+# open http://localhost:8080
 ```
 
-Open `http://localhost:8080`.
+Or: `python3 -m http.server 8080`
 
 ## Controls
 
 | Input | Action |
 |-------|--------|
-| WASD / Arrow keys | Move player |
-| E | Interact (pickup item or toggle door) |
-| **Spawn enemy (buggy OOB)** | Deliberate bug: enemy outside map |
-| **Break door path** | Deliberate bug: door moved into wall |
-| **attempt repair** | Run corrective logic for the active bug |
+| WASD / arrows | Move |
+| E | Interact (pickup / toggle door) |
+| Esc | Stop demo |
+| **Run demo** | Auto-play all three bugs with captions |
+| **Spawn enemy (buggy OOB)** | Inject `enemy_oob` |
+| **Break door path** | Inject `door_unreachable` |
+| **attempt repair** | Recover the active bug |
+| **Export report JSON** | Download session reports + action log |
+| **Assert clean** | Verify no invalid states remain |
+| **Compare golden** | Diff against `fixtures/golden-clean-state.json` |
 
-## Deliberate bugs (exactly three)
+## The three bugs
 
-1. **`enemy_oob`** — Enemies spawn outside map bounds (red enemy off-map).
-2. **`door_unreachable`** — Door interaction target becomes unreachable (moved into a wall).
-3. **`item_dupe`** — Inventory appends each picked-up item twice.
+| Bug | What breaks | How recovery fixes it |
+|-----|-------------|------------------------|
+| `enemy_oob` | Enemy spawns outside map bounds | Clamp enemies inside bounds |
+| `door_unreachable` | Door moved into a wall | Restore door to home cell |
+| `item_dupe` | Pickup appends the item twice | Dedupe inventory by id |
 
-## Diagnostics features
+## Module map
 
-- Real-time invalid-state detection with immediate **FLAGGED** display
-- Reproducible bug reports (state snapshot, reproduction steps from action log, ISO timestamp)
-- Persistent last **20** player actions with parameters (`localStorage`)
-- Automatic recovery after a short grace period for OOB entities, unreachable doors, and item duplication
-- Live metrics: entity counts, FPS, memory, main-loop timing
-- **attempt repair** button applies the same corrective logic for the currently active bug
+| Module | Role |
+|--------|------|
+| `js/diag/detect.js` | Find invalid states |
+| `js/diag/report.js` | Snapshots, reproduction steps, JSON export |
+| `js/diag/recover.js` | Corrective actions |
+| `js/diag/action-log.js` | Last 20 actions (persisted) |
+| `js/diag/metrics.js` | FPS, memory, loop timing |
+| `js/diag/assert-clean.js` | `assertClean` + golden compare |
+| `js/diag/index.js` | Facade used by the lab UI |
+| `js/demo-mode.js` | Captioned auto-demo |
 
-## Auto-recovery vs attempt repair
+## Tests
 
-After a bug is flagged, auto-recovery runs ~2.5s later if the invalid state remains. Click **attempt repair** anytime while a flag is active for an immediate fix.
+```bash
+npm install
+npm test              # Node smoke + integration
+npx playwright install chromium
+npm run test:e2e      # Browser UI tests
+```
+
+## What this kit is not
+
+- Not a multi-title game QA harness
+- Not an engine plugin / SDK
+- Not a full game (no progression, combat depth, or levels beyond the lab room)

@@ -3,24 +3,32 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Diagnostics Console — 2D Prototype</title>
+  <title>Diagnostics Lab — Teaching Kit</title>
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
   <div id="app">
     <header class="top-bar">
-      <h1>Diagnostics Console Prototype</h1>
-      <p class="hint">WASD / arrows move · E interact / pickup · trigger bugs below to demo the console</p>
+      <h1>Diagnostics Lab</h1>
+      <p class="hint">Teaching kit · detect → report → recover · WASD move · E interact · Esc stops demo</p>
     </header>
 
     <div class="layout">
       <div class="play-column">
-        <canvas id="game" width="640" height="480" aria-label="Top-down game view"></canvas>
+        <div class="stage">
+          <canvas id="game" width="640" height="480" aria-label="Top-down lab view"></canvas>
+          <p id="demo-caption" class="demo-caption" aria-live="polite"></p>
+        </div>
 
         <div class="controls">
+          <button type="button" id="btn-demo">Run demo</button>
+          <button type="button" id="btn-stop-demo" disabled>Stop demo</button>
           <button type="button" id="btn-spawn-oob">Spawn enemy (buggy OOB)</button>
           <button type="button" id="btn-break-door">Break door path</button>
           <button type="button" id="btn-attempt-repair">attempt repair</button>
+          <button type="button" id="btn-export-report">Export report JSON</button>
+          <button type="button" id="btn-assert-clean">Assert clean</button>
+          <button type="button" id="btn-compare-golden">Compare golden</button>
         </div>
 
         <div class="inventory-panel">
