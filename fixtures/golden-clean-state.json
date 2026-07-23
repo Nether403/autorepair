@@ -1,0 +1,18 @@
+{
+  "mapBounds": {
+    "minX": 32,
+    "minY": 32,
+    "maxX": 576,
+    "maxY": 416
+  },
+  "playerPresent": true,
+  "enemiesInBounds": true,
+  "doors": [
+    {
+      "id": "door_main",
+      "atHome": true,
+      "open": false
+    }
+  ],
+  "inventoryUnique": true
+}

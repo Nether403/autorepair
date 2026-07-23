@@ -1,16 +1,26 @@
 /**
- * Integration checks for world bugs + diagnostics detect/recover.
+ * Integration checks for modular detect / recover / report + clean/golden.
  * Run: node scripts/integration-test.mjs
  */
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
 import { createInventory } from "../js/inventory.js";
 import { createWorld } from "../js/world.js";
 import { createDiagnostics } from "../js/diagnostics.js";
+import { createDetector } from "../js/diag/detect.js";
+import { createRecoverer } from "../js/diag/recover.js";
+import { normalizeSnapshot, deepEqual } from "../js/diag/assert-clean.js";
 
 function assert(cond, msg) {
   if (!cond) throw new Error(msg);
 }
 
-// Minimal canvas + localStorage stubs for Node
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const golden = JSON.parse(
+  readFileSync(join(__dirname, "../fixtures/golden-clean-state.json"), "utf8")
+);
+
 class FakeCtx {
   clearRect() {}
   fillRect() {}
@@ -22,6 +32,7 @@ class FakeCtx {
   arc() {}
   fill() {}
   fillText() {}
+  closePath() {}
   set fillStyle(_) {}
   set strokeStyle(_) {}
   set lineWidth(_) {}
@@ -43,6 +54,10 @@ globalThis.localStorage = {
   removeItem: (k) => store.delete(k),
 };
 
+if (typeof performance === "undefined") {
+  globalThis.performance = { now: () => Date.now() };
+}
+
 const messages = [];
 const ui = {
   renderActionLog() {},
@@ -58,6 +73,10 @@ const ui = {
 const inventory = createInventory();
 const world = createWorld(canvas);
 const diagnostics = createDiagnostics({ world, inventory, ui });
+
+// Module-level detect helpers
+const detect = createDetector({ world, inventory });
+assert(detect.findActiveBug() === null, "initially clean");
 
 // 1) Enemy OOB
 world.spawnEnemyBuggy(diagnostics);
@@ -82,6 +101,7 @@ assert(
   ),
   "enemies inside bounds after repair"
 );
+assert(diagnostics.assertClean().ok === true, "assertClean after oob repair");
 
 // 2) Unreachable door
 world.breakDoorPath(diagnostics);
@@ -91,6 +111,7 @@ assert(world.isDoorReachable(world.doors[0]) === false, "door unreachable");
 diagnostics.attemptRepair();
 assert(world.isDoorReachable(world.doors[0]) === true, "door restored");
 assert(diagnostics.getActiveBug() === null, "door flag cleared");
+assert(diagnostics.assertClean().ok === true, "assertClean after door repair");
 
 // 3) Item duplication
 const item = world.items[0];
@@ -101,6 +122,33 @@ assert(diagnostics.getActiveBug() === "item_dupe", "should flag item_dupe");
 diagnostics.attemptRepair();
 assert(inventory.hasDuplicates() === false, "inventory deduped");
 assert(diagnostics.getActiveBug() === null, "dupe flag cleared");
+assert(diagnostics.assertClean().ok === true, "assertClean after dupe repair");
+
+// Recoverer module smoke
+const recoverer = createRecoverer({
+  world,
+  inventory,
+  ui,
+  logAction: () => {},
+  message: () => {},
+});
+assert(typeof recoverer.recover === "function", "recoverer exported");
+
+// Export JSON bundle shape
+const bundle = diagnostics.exportReportJSON();
+assert(bundle.exportedAt, "export has timestamp");
+assert(bundle.latestReport, "export has latest report");
+assert(Array.isArray(bundle.actionLog), "export has action log");
+assert(bundle.clean?.ok === true, "export includes clean assert");
+
+// Golden compare on clean invariants
+const goldenResult = diagnostics.compareToGolden(golden);
+assert(goldenResult.ok === true, `golden compare should pass: ${goldenResult.diffs}`);
+
+const normalized = normalizeSnapshot(diagnostics.snapshotState());
+assert(normalized.enemiesInBounds === true, "normalized enemies in bounds");
+assert(normalized.inventoryUnique === true, "normalized inventory unique");
+assert(deepEqual(normalized.doors, golden.doors), "doors match golden");
 
 // Action log persistence + cap
 const actions = diagnostics.getActions();
